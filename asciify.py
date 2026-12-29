@@ -34,10 +34,11 @@ def parse_arguments():
         epilog="""
 Examples:
   %(prog)s image.png --size 80
+  %(prog)s image.png --method multi-pixel --save-txt output.txt
   %(prog)s photo.jpg --save-html output.html
   %(prog)s picture.png --size 50 --save-txt result.txt
   %(prog)s image.png --save-html output/image.html
-  %(prog)s image.png --charset "%*:. "
+  %(prog)s image.png --charset "%%*:. "
   %(prog)s image.png --conceal "Hidden Message" --difficulty hard
         """
     )
@@ -45,6 +46,13 @@ Examples:
     parser.add_argument(
         'image',
         help='Path to input image (JPEG, PNG, WEBP, TIFF)'
+    )
+
+    parser.add_argument(
+        '--method',
+        choices=['per-pixel', 'multi-pixel'],
+        default='per-pixel',
+        help='Conversion method to use: "per-pixel" for single pixel mapping, "multi-pixel" for block mapping'
     )
     
     parser.add_argument(
@@ -105,7 +113,7 @@ def main():
         converter = ASCIIConverter(charset=args.charset.replace('"\'', '') if args.charset else None)
         
         # Convert image to ASCII art
-        ascii_art = converter.convert_image_to_ascii(args.image, args.size)
+        ascii_art = converter.convert_image_to_ascii(args.image, args.size, method=args.method, cell_shape=(16, 16))
         
         # Conceal text if requested
         if args.conceal:

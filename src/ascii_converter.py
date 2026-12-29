@@ -8,7 +8,10 @@ pixel brightness to ASCII characters.
 
 from PIL import Image
 import numpy as np
-from typing import Tuple, Optional
+from typing import Literal, Tuple, Optional
+
+from .multi_pixel.util import DEFAULT_CELL_SHAPE
+from .multi_pixel.convert import img_to_ascii as multi_pixel_img_to_ascii
 
 
 class ASCIIConverter:
@@ -110,7 +113,7 @@ class ASCIIConverter:
         """
         return img.convert('L')
     
-    def pixels_to_ascii(self, img: Image.Image) -> str:
+    def pixels_to_ascii(self, img: Image.Image, method: Literal['per-pixel', 'multi-pixel']='per-pixel', cell_shape: tuple = DEFAULT_CELL_SHAPE) -> str:
         """
         Convert image pixels to ASCII characters.
         
@@ -119,7 +122,27 @@ class ASCIIConverter:
         
         Args:
             img: Grayscale PIL Image object
-            
+            method: Conversion method to use ('per-pixel' or 'multi-pixel')
+            cell_shape: Tuple representing the width and height of each cell in pixels. Only relevant for 'multi-pixel' method. 
+                        Default is (16, 16).
+
+        Returns:
+            String containing ASCII art with newlines
+        """
+        if method == 'per-pixel':
+            return self._per_pixel_conversion(img)
+        elif method == 'multi-pixel':
+            return self._multi_pixel_conversion(img, cell_shape)
+        else:
+            raise ValueError("Invalid method. Choose 'per-pixel' or 'multi-pixel'.")
+
+    def _per_pixel_conversion(self, img: Image.Image) -> str:
+        """
+        Convert image to ASCII art using per-pixel mapping.
+
+        Args:
+            img: Grayscale PIL Image object
+        
         Returns:
             String containing ASCII art with newlines
         """
@@ -137,14 +160,36 @@ class ASCIIConverter:
             ascii_art.append(ascii_row)
         
         return '\n'.join(ascii_art)
+
+    def _multi_pixel_conversion(self, img: Image.Image, cell_shape: tuple = DEFAULT_CELL_SHAPE) -> str:
+        """
+        Convert image to ASCII art using multi-pixel mapping. 
+        Maps blocks of pixels to characters based on their corresponding bitmaps, the surrouding
+        pixel blocks, and dithering to produce a more visually accurate representation.
+        For more simple images, this method may produce worse results than per-pixel mapping,
+        but is usually better for complex images with gradients and textures.
+
+        Args:
+            img: Grayscale PIL Image object
+            cell_shape: Tuple representing the width and height of each cell in pixels. Default is (16, 16).
+
+        Returns:
+            String containing ASCII art with newlines
+        """
+        return multi_pixel_img_to_ascii(img, cell_shape=cell_shape)
     
-    def convert_image_to_ascii(self, image_path: str, size: Optional[int] = None) -> str:
+    def convert_image_to_ascii(self, image_path: str, size: Optional[int] = None, method: Literal['per-pixel', 'multi-pixel'] = 'per-pixel', cell_shape=DEFAULT_CELL_SHAPE) -> str:
         """
         Main conversion function that orchestrates the entire process.
         
         Args:
             image_path: Path to input image
             size: Desired width in characters (None for default 80)
+            method: Conversion method to use ('per-pixel' or 'multi-pixel')
+                - 'per-pixel': Maps each pixel directly to a character based on brightness.
+                - 'multi-pixel': Uses multiple pixels per character, matching the character's density.
+            cell_shape: Tuple representing the width and height of each cell in pixels. Only relevant for 'multi-pixel' method. 
+                        Default is (16, 16).
             
         Returns:
             ASCII art as string
@@ -153,6 +198,9 @@ class ASCIIConverter:
             ValueError: If image format is not supported
             FileNotFoundError: If image file doesn't exist
         """
+        if method not in ['per-pixel', 'multi-pixel']:
+            raise ValueError("Invalid method. Choose 'per-pixel' or 'multi-pixel'.")
+
         # Step 1: Validate image extension
         if not self.validate_image(image_path):
             raise ValueError(
@@ -173,6 +221,12 @@ class ASCIIConverter:
         
         # Step 4: Calculate dimensions maintaining aspect ratio
         new_width, new_height = self.calculate_dimensions(img, width)
+
+        if method == 'multi-pixel':
+            # each char needs a cell's worth of pixels in the multi-pixel method. multiply for consistency with per-pixel method.
+            cell_w, cell_h = cell_shape
+            new_width *= cell_w
+            new_height *= cell_h
         
         # Step 5: Pixelate (resize) image to target resolution
         img = self.resize_image(img, new_width, new_height)
@@ -181,6 +235,6 @@ class ASCIIConverter:
         img = self.to_grayscale(img)
         
         # Step 7: Convert pixels to ASCII art
-        ascii_art = self.pixels_to_ascii(img)
+        ascii_art = self.pixels_to_ascii(img, method=method, cell_shape=cell_shape)
         
         return ascii_art
